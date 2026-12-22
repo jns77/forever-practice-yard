@@ -12,7 +12,7 @@
    },
    "spearingStrike": {
     "new": true,
-    "change": "75% normalized weapon damage."
+    "change": "Dec 15/16: 15 Rage gain, 15 sec cooldown, physical-absorb bonus; 75% normalized weapon damage."
    },
    "twoHandedWeaponSpecialization": {
     "change": "3 ranks, 2/4/6% (Classic 5 ranks, 1-5%)."
@@ -43,7 +43,7 @@
     "change": "Also triggered by hits over 20% of max health; Bloodthirst trigger removed 1 Oct."
    },
    "enrage": {
-    "change": "Redesigned: 30% chance on any damage taken, rank scales the Physical damage bonus 2-10%."
+    "change": "Dec 15/16: 30% normal damage trigger; crit taken always triggers stronger Enrage; weaker effect can replace strong only under 3 seconds."
    },
    "dualWieldSpecialization": {
     "change": "Off-hand damage 5%/point plus off-hand rage (gs curve 10%/point, unconfirmed); the 20%/point rage and the off-hand hit were removed on 1 Oct."
@@ -75,7 +75,7 @@
     "change": "Rage per block proc 5 (was 1)."
    },
    "ironWill": {
-    "change": "Moved to Protection row 1; reduces stun and fear duration."
+    "change": "Dec 15/16: 3 ranks, 5/10/15% shorter stuns and fears."
    },
    "anticipation": {
     "change": "+4 defense per point (was +2)."

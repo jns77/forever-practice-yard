@@ -13,6 +13,7 @@ import { raidPicker } from './raid-picker';
 import { MAX_POINTS, canAdd, canRemove, encode, totalPoints, treeVersion } from './talent-rules';
 import { talentTreesHtml } from './talent-tree';
 import { classKey, decode, treesOf } from './talents-data';
+import { BALANCE_FIELDS, balanceOption, WARRIOR_PATCH_DATE, type BalanceKey } from '../specs/warrior/balance';
 
 export interface Prefs {
   stats: Stats;
@@ -266,6 +267,27 @@ export class SettingsDialog {
       } else {
         this.number(op, f.name, () => Number(p.options[f.key] ?? 0), (v) => { p.options[f.key] = v; }, 'options', f.suffix, f.step);
       }
+    }
+
+    if (this.spec.id === 'warrior') {
+      op.append(h('p', 'note', `Arms balance: ${WARRIOR_PATCH_DATE}. Damage estimates are provisional.`));
+      const advanced = h('details', '');
+      advanced.append(h('summary', '', 'Advanced Warrior balance overrides'));
+      this.toggle(advanced, 'Enable experimental overrides', () => p.options.armsAdvanced === true, (v) => { p.options.armsAdvanced = v; }, 'options');
+      for (const key of Object.keys(BALANCE_FIELDS) as BalanceKey[]) {
+        const f = BALANCE_FIELDS[key], id = balanceOption(key);
+        this.number(advanced, f.label, () => typeof p.options[id] === 'number' ? Number(p.options[id]) : f.value,
+          v => { p.options[id] = Math.min(f.max, Math.max(0, v)); }, 'options', '', f.step);
+      }
+      const restore = h('button', 'hud-btn small', 'Reset balance defaults');
+      restore.addEventListener('click', () => {
+        for (const key of Object.keys(BALANCE_FIELDS) as BalanceKey[]) delete p.options[balanceOption(key)];
+        p.options.armsAdvanced = false;
+        this.onChange('options');
+        this.render();
+      });
+      advanced.append(restore);
+      op.append(advanced);
     }
 
     // Keybinds.

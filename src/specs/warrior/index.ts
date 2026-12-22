@@ -6,6 +6,7 @@ import type { Ability, Hand, Hit, Outcome, Spec, Unit, Weapon } from '../../engi
 import { UI } from '../../strings';
 import { BOSS_RULES, rageFromDamageTaken } from '../common';
 import { ARMS_STATS, DATA, FURY_STATS, NORMALIZED_SPEED, PROT_STATS } from './data';
+import { balanceValue as V, WARRIOR_PATCH_DATE } from './balance';
 import { BUILDS, buildById, buildLabel, summary, talentsFor, type Stance, type Talents } from './talents';
 
 const D = DATA;
@@ -60,7 +61,7 @@ function swingRage(c: Combat, hand: Hand, crit: boolean): number {
   const r = D.rage;
   const rate = hand === 'off'
     ? r.offHandPerSpeed * (1 + 0.1 * T(c).dualWieldSpecialization)
-    : w.twoHand ? r.twoHandPerSpeed : r.oneHandPerSpeed;
+    : w.twoHand ? V(c, 'twoHandRage') : r.oneHandPerSpeed;
   return rate * w.speed * (crit ? r.critFactor : 1);
 }
 
@@ -76,7 +77,7 @@ function normalized(c: Combat, hand: Hand = 'main'): number {
 
 /** A weapon attack with the main hand: avoided attacks refund 80 % of the cost. */
 /** The dummy is a Giant or Dragonkin (Settings), or the fight is Onyxia's, where she and her whelps are Dragonkin. */
-export const giantOrDragonkin = (c: Combat) => !!c.options.giantDummy || c.encounter;
+export const giantOrDragonkin = (c: Combat) => !!c.options.giantDummy || /^Onyxia(n |$)/i.test(c.target?.name ?? '');
 
 function strike(c: Combat, t: Unit, id: string, base: number, opts: { noDodge?: boolean; refund?: boolean; hand?: Hand; noCrit?: boolean } = {}): Outcome {
   let outcome = c.rollSpecial(t, id, { noDodge: opts.noDodge });
@@ -158,13 +159,13 @@ const abilities: Ability[] = [
     requirements: (c) => (stanceOf(c) === s ? 'You are already in that stance' : null),
     usable: (c) => stanceOf(c) !== s,
     highlight: (c) => stanceOf(c) === s,
-    description: (c) => `${s === 'battle' ? 'Threat x0.8.' : s === 'defensive' ? 'Take 10% less damage, deal 10% less, threat x1.8.' : '+3% crit, take 10% more damage, threat x0.8.'} Changing stance keeps up to ${D.rage.tacticalMastery + 3 * T(c).improvedTacticalMastery} rage.`,
+    description: (c) => `${s === 'battle' ? 'Threat x0.8.' : s === 'defensive' ? 'Take 10% less damage, deal 10% less, threat x1.8.' : '+3% crit, take 10% more damage, threat x0.8.'} Changing stance keeps up to ${D.rage.tacticalMastery + 5 * T(c).improvedTacticalMastery} rage.`,
     use: (c) => enterStance(c, s),
   })),
   {
     id: 'heroicStrike', name: 'Heroic Strike', icon: 'heroicStrike', gcd: 0, target: 'enemy', range: 'melee', onNextSwing: true,
     animation: 'slash',
-    cost: (c) => D.heroicStrike.cost - T(c).improvedHeroicStrike - focused(c),
+    cost: (c) => V(c, 'heroicCost') - T(c).improvedHeroicStrike - focused(c),
     description: () => `Your next main-hand swing deals weapon damage plus ${D.heroicStrike.bonus}. Pressing it again does not cancel it. The rage is spent when it lands, and that swing gives no rage.`,
     use: (c, t) => {
       if (landed(strike(c, t!, 'heroicStrike', c.weaponDamage('main') + D.heroicStrike.bonus))) c.addThreat(D.heroicStrike.threat);
@@ -173,7 +174,7 @@ const abilities: Ability[] = [
   {
     id: 'cleave', name: 'Cleave', icon: 'cleave', gcd: 0, target: 'enemy', range: 'melee', onNextSwing: true,
     animation: 'slash',
-    cost: (c) => D.cleave.cost - focused(c),
+    cost: (c) => V(c, 'cleaveCost') - focused(c),
     description: () => `Your next main-hand swing hits your target and one more nearby enemy for weapon damage plus ${D.cleave.bonus}.`,
     use: (c, t) => {
       // Its flat threat is split between the targets it lands on (Oct 21).
@@ -197,10 +198,13 @@ const abilities: Ability[] = [
   {
     id: 'mortalStrike', name: 'Mortal Strike', icon: 'mortalStrike', gcd: D.gcd, target: 'enemy', range: 'melee',
     animation: 'slash',
-    cost: () => D.mortalStrike.cost, cooldown: D.mortalStrike.cooldown, cooldownGroup: 'strike6',
+    cost: (c) => V(c, 'mortalCost'), cooldown: (c) => V(c, 'mortalCooldown'), cooldownGroup: 'strike6',
     ...talent('mortalStrike', 'Mortal Strike'),
-    description: () => `Normalized weapon damage plus ${D.mortalStrike.bonus}; reduces healing on the target by 50%.`,
-    use: (c, t) => { strike(c, t!, 'mortalStrike', normalized(c) + D.mortalStrike.bonus); },
+    description: (c) => `${V(c, 'mortalCoefficient') * 100}% of normalized weapon damage + rank bonus (${V(c, 'mortalBonus')}); healing reduced for 10 sec. Damage follows WoWSims spell effect calculation.`,
+    use: (c, t) => {
+      if (landed(strike(c, t!, 'mortalStrike', (normalized(c) + V(c, 'mortalBonus')) * V(c, 'mortalCoefficient'))))
+        c.applyAura(t!, { id: 'mortalStrike', name: 'Mortal Strike (healing reduced)', icon: 'mortalStrike', duration: D.mortalStrike.duration });
+    },
   },
   {
     id: 'whirlwind', name: 'Whirlwind', icon: 'whirlwind', gcd: D.gcd, target: 'enemy', range: 'melee', needsFacing: false,
@@ -230,26 +234,26 @@ const abilities: Ability[] = [
   {
     id: 'slam', name: 'Slam', icon: 'slam', gcd: D.gcd, target: 'enemy', range: 'melee',
     animation: 'slash',
-    cost: () => D.slam.cost,
-    cooldown: (c) => D.slam.cooldown - D.slam.improvedCooldown * T(c).improvedSlam,
+    cost: (c) => V(c, 'slamCost'),
+    cooldown: (c) => Math.max(0, V(c, 'slamCooldown') - D.slam.improvedCooldown * T(c).improvedSlam),
+    gcdDuration: (c) => D.gcd - 0.25 * T(c).improvedSlam,
     castTime: (c) => D.slam.cast - 0.25 * T(c).improvedSlam,
     // Base Slam interrupts the swing timer (Blizzard); Improved Slam removes that.
-    resetsSwing: true,
-    description: (c) => `A ${(D.slam.cast - 0.25 * T(c).improvedSlam).toFixed(1)} sec cast: weapon damage plus ${D.slam.bonus}. Restarts your main-hand swing. Moving interrupts it.`,
+    resetsSwing: (c) => !T(c).improvedSlam,
+    description: (c) => `A ${(D.slam.cast - 0.25 * T(c).improvedSlam).toFixed(2)} sec cast: weapon damage plus ${V(c, 'slamBonus')}. ${T(c).improvedSlam ? 'Does not reset the swing timer.' : 'Restarts your main-hand swing.'} Moving interrupts it.`,
     use: (c, t) => {
-      if (landed(strike(c, t!, 'slam', c.weaponDamage('main') + D.slam.bonus))) c.addThreat(D.slam.threat);
+      if (landed(strike(c, t!, 'slam', c.weaponDamage('main') + V(c, 'slamBonus')))) c.addThreat(D.slam.threat);
     },
   },
   {
     id: 'execute', name: 'Execute', icon: 'execute', gcd: D.gcd, target: 'enemy', range: 'melee',
     animation: 'slash',
-    cost: (c) => D.execute.cost - [0, 3, 5][T(c).improvedExecute],
+    cost: (c) => V(c, 'executeCost') - [0, 3, 5][T(c).improvedExecute],
     requirements: (c) => needsStance(c, 'battle', 'berserker') ?? (executePhase(c) ? null : 'The target must be below 20% health'),
     usable: (c) => executePhase(c) && stanceOf(c) !== 'defensive',
     highlight: executePhase,
     description: () => `Deals ${D.execute.base} damage plus ${D.execute.perRage} per extra rage; uses all your rage, but a miss, dodge or parry keeps the extra. Only below 20% health.`,
     use: (c, t) => {
-      const extra = c.player.resource;
       // Execute's cast makes an attack of its own before the damage: it always lands and deals no damage, so every cast
       // rolls Windfury Totem and Weaponmaster (Sword), and the damage rolls both again, the totem once its 0.1 sec have
       // passed (WoWSims 0bc8bf0, EV-0272). Nothing else hears that attack. Its Weaponmaster roll leaves the yard's 0.2 sec
@@ -257,8 +261,9 @@ const abilities: Ability[] = [
       c.rollWindfuryTotem(t!);
       const wm = T(c).weaponmaster;
       if (wm && c.stats.mainHand.type === 'sword' && roll(c, wm)) weaponmasterSwing(c, t!);
+      const extra = Math.min(c.player.resource, c.player.maxResource - c.cost(c.ability('execute')!));
       // A miss, dodge or parry costs the base rage alone: the extra rage stays, and none of the base comes back (WoWSims).
-      if (landed(strike(c, t!, 'execute', D.execute.base + D.execute.perRage * extra, { refund: false }))) {
+      if (landed(strike(c, t!, 'execute', D.execute.base + V(c, 'executePerRage') * extra, { refund: false }))) {
         c.player.resource = Math.max(0, c.player.resource - extra);
       }
     },
@@ -266,7 +271,7 @@ const abilities: Ability[] = [
   {
     id: 'overpower', name: 'Overpower', icon: 'overpower', gcd: D.gcd, target: 'enemy', range: 'melee',
     animation: 'stab',
-    cost: () => D.overpower.cost, cooldown: D.overpower.cooldown, cooldownGroup: 'overpowerRevenge',
+    cost: (c) => V(c, 'overpowerCost'), cooldown: (c) => V(c, 'overpowerCooldown'), cooldownGroup: 'overpowerRevenge',
     requirements: (c) => needsStance(c, 'battle') ?? (c.aura(c.player, 'overpowerReady') ? null : 'Only after the target dodges'),
     usable: (c) => stanceOf(c) === 'battle' && !!c.aura(c.player, 'overpowerReady'),
     highlight: (c) => !!c.aura(c.player, 'overpowerReady'),
@@ -274,7 +279,7 @@ const abilities: Ability[] = [
     use: (c, t) => {
       c.removeAura(c.player, 'overpowerReady');
       c.count('overpowerUsed');
-      strike(c, t!, 'overpower', normalized(c) + D.overpower.bonus, { noDodge: true });
+      strike(c, t!, 'overpower', normalized(c) + V(c, 'overpowerBonus'), { noDodge: true });
     },
   },
   {
@@ -395,12 +400,12 @@ const abilities: Ability[] = [
   },
   {
     id: 'bloodrage', name: 'Bloodrage', icon: 'bloodrage', gcd: 0, target: 'self',
-    cooldown: D.bloodrage.cooldown,
+    cooldown: (c) => V(c, 'bloodrageCooldown'),
     description: (c) => `Gain ${Math.round(D.bloodrage.now * (1 + 0.25 * T(c).improvedBloodrage))} rage now and ${Math.round(D.bloodrage.overTime * (1 + 0.25 * T(c).improvedBloodrage))} over ${D.bloodrage.duration} sec, at the cost of some health. Before a pull its rage does not decay while it lasts, and you can still Charge.`,
     use: (c) => {
       const mult = 1 + 0.25 * T(c).improvedBloodrage;
-      gainRage(c, D.bloodrage.now * mult, 'unscaled');
-      c.count('bloodrageRage', D.bloodrage.now * mult);
+      gainRage(c, V(c, 'bloodrageNow') * mult, 'unscaled');
+      c.count('bloodrageRage', V(c, 'bloodrageNow') * mult);
       if (!c.playerHealthLocked) c.player.health = Math.max(1, c.player.health - 338);
       c.applyAura(c.player, {
         // Forever (players' report): Bloodrage before a pull does not put you in combat, so Bloodrage -> Battle Shout ->
@@ -458,11 +463,11 @@ const abilities: Ability[] = [
   {
     id: 'rend', name: 'Rend', icon: 'rend', gcd: D.gcd, target: 'enemy', range: 'melee',
     animation: 'strike2',
-    cost: () => D.rend.cost,
+    cost: (c) => V(c, 'rendCost'),
     requirements: (c) => needsStance(c, 'battle', 'defensive'),
     usable: (c) => stanceOf(c) !== 'berserker',
     waitsOnBar: true,
-    description: (c) => `Wounds the target: ${D.rend.ticks} ticks of ${Math.round(D.rend.tick * (1 + [0, 0.12, 0.23, 0.35][T(c).improvedRend]))} every ${D.rend.period} sec. Ticks can crit; ignores armor.`,
+    description: (c) => `Wounds the target: ${D.rend.ticks} ticks of ${Math.round((D.rend.tick + V(c, 'rendAP') * c.attackPower()) * (1 + [0, 0.12, 0.23, 0.35][T(c).improvedRend]))} every ${D.rend.period} sec. Ticks can crit; ignores armor.`,
     use: (c, t) => {
       const u = t!;
       const outcome = c.rollSpecial(u, 'rend');
@@ -472,12 +477,13 @@ const abilities: Ability[] = [
         return;
       }
       c.rollWindfuryTotem(u);
-      const tick = D.rend.tick * (1 + [0, 0.12, 0.23, 0.35][T(c).improvedRend]);
+      const multiplier = 1 + [0, 0.12, 0.23, 0.35][T(c).improvedRend];
       c.applyAura(u, {
-        id: 'rend', name: 'Rend', icon: 'rend', duration: D.rend.ticks * D.rend.period, period: D.rend.period,
+        id: 'rend', name: 'Rend', icon: 'rend', duration: D.rend.ticks * D.rend.period, period: D.rend.period, bleed: true,
         onTick: (cc) => {
           const crit = cc.rollTickCrit(cc.critChance('rend'));
-          const amount = Math.round(tick * cc.auraProduct('damageDone') * (crit ? cc.rules.critMultiplier : 1));
+          const tick = (D.rend.tick + V(cc, 'rendAP') * cc.attackPower()) * multiplier;
+          const amount = cc.physicalDamage(u, 'rend', tick, crit ? 'crit' : 'hit', { ignoreArmor: true });
           cc.deal({ target: u, source: 'rend', outcome: crit ? 'crit' : 'hit', school: 'physical', amount, white: false, periodic: true });
         },
       });
@@ -575,14 +581,34 @@ const abilities: Ability[] = [
     },
   },
   {
+    id: 'ragePotion', name: 'Mighty Rage Potion', icon: 'ragePotion', gcd: 0, target: 'self',
+    cooldown: D.ragePotion.cooldown, cooldownGroup: 'potion', waitsOnBar: true,
+    description: () => 'Gain 60 Rage and 60 Strength (120 AP) for 20 seconds; 2 minute potion cooldown.',
+    use: (c) => {
+      gainRage(c, D.ragePotion.rage, false);
+      c.applyAura(c.player, { id: 'ragePotion', name: 'Mighty Rage', icon: 'ragePotion', duration: D.ragePotion.duration, attackPower: D.ragePotion.ap });
+    },
+  },
+  {
+    id: 'cancelQueuedSwing', name: 'Cancel queued attack', icon: 'melee', gcd: 0, target: 'self',
+    description: () => 'Clear a queued Heroic Strike or Cleave without spending Rage. Practice shortcut.',
+    usable: c => !!c.queuedSwing, waitsOnBar: true,
+    use: c => { c.queuedSwing = null; },
+  },
+  {
     id: 'spearingStrike', name: 'Spearing Strike', icon: 'spearingStrike', gcd: D.gcd, target: 'enemy', range: 'melee',
     animation: 'stab',
-    cost: () => D.spearingStrike.cost, cooldown: D.spearingStrike.cooldown,
+    cost: (c) => V(c, 'spearingCost'), cooldown: (c) => V(c, 'spearingCooldown'),
     requirements: (c) => talent('spearingStrike', 'Spearing Strike').requirements(c) ?? needsStance(c, 'battle'),
     usable: (c) => T(c).spearingStrike > 0 && stanceOf(c) === 'battle',
     learned: (c) => T(c).spearingStrike > 0,
-    description: () => `${D.spearingStrike.percent * 100}% normalized weapon damage; more against Giants, Dragonkin and mounted enemies.`,
-    use: (c, t) => { strike(c, t!, 'spearingStrike', normalized(c) * D.spearingStrike.percent * (giantOrDragonkin(c) ? D.spearingStrike.versus : 1)); },
+    description: (c) => `Generates ${V(c, 'spearingRage')} Rage even if avoided. ${V(c, 'spearingCoefficient') * 100}% normalized weapon damage; double against Giant, Dragonkin, mounted or physically shielded targets.`,
+    use: (c, t) => {
+      gainRage(c, V(c, 'spearingRage'));
+      c.count('spearingRage', V(c, 'spearingRage'));
+      const bonus = giantOrDragonkin(c) || !!c.options.shieldedDummy || [...t!.auras.values()].some(a => (a.absorb ?? 0) > 0);
+      strike(c, t!, 'spearingStrike', normalized(c) * V(c, 'spearingCoefficient') * (bonus ? D.spearingStrike.versus : 1), { refund: false });
+    },
   },
 ];
 
@@ -666,8 +692,8 @@ function prepare(c: Combat): void {
     }
     // Bloodthrill: only main-hand white swings and the queued Heroic Strike or Cleave (Forever logs, Oct 21).
     const swing = (hit.white && hand === 'main') || hit.source === 'heroicStrike' || hit.source === 'cleave';
-    if (t.bloodthrill && swing && c.aura(hit.target, 'rend') && roll(c, D.bloodthrill.chance * t.bloodthrill)) {
-      c.applyAura(c.player, { id: 'overpowerReady', name: 'Overpower', icon: 'overpower', duration: D.bloodthrill.window });
+    if (t.bloodthrill && swing && c.aura(hit.target, 'rend') && roll(c, V(c, 'bloodthrillChance') * t.bloodthrill)) {
+      c.applyAura(c.player, { id: 'overpowerReady', name: 'Overpower', icon: 'overpower', duration: V(c, 'bloodthrillDuration') });
       c.count('overpowerWindows');
       note(c, 'Bloodthrill: Overpower');
     }
@@ -753,8 +779,11 @@ function prepare(c: Combat): void {
       c.addResource(rage);
       c.count('incomingRage', rage);
       if (c.aura(c.player, 'berserkerRage')) c.addResource(D.berserkerRage.ragePerHit);
-      if (t.enrage && roll(c, D.enrage.chance)) {
-        c.applyAura(c.player, { id: 'enrage', name: 'Enrage', icon: 'enrage', duration: D.enrage.duration, damageDone: 1 + 0.02 * t.enrage });
+      if (t.enrage && (i.outcome === 'crit' ? roll(c, D.enrage.critChance) : roll(c, V(c, 'enrageChance')))) {
+        const bonus = 1 + (i.outcome === 'crit' ? D.enrage.critPerRank : D.enrage.normalPerRank) * t.enrage;
+        const old = c.aura(c.player, 'enrage');
+        if (!old || (old.damageDone ?? 1) <= bonus || old.end - c.t < D.enrage.strongProtection)
+          c.applyAura(c.player, { id: 'enrage', name: 'Enrage', icon: 'enrage', duration: V(c, 'enrageDuration'), damageDone: bonus });
       }
     }
     if (i.outcome === 'block' || i.outcome === 'dodge' || i.outcome === 'parry') {
@@ -851,6 +880,8 @@ function suggest(c: Combat): string | null {
   const sunderDue = !!c.options.sunderDuty && (!sunder || (sunder.stacks ?? 0) < 5 || sunder.end - c.t < 8);
 
   if (b.rotation === 'arms') {
+    if (p.inCombat && tl.recklessSwings && ready('recklessSwings') && rage < 80) return 'recklessSwings';
+    if (p.inCombat && rage < 70 && ready('bloodrage')) return 'bloodrage';
     // WoWSims Forever's Arms list: Battle Stance throughout, and Berserker Stance only for Whirlwind on two or more targets.
     if (sunderDue && can('sunderArmor')) return 'sunderArmor';
     if (p.inCombat && tl.deathWish && can('deathWish')) return 'deathWish';
@@ -860,12 +891,13 @@ function suggest(c: Combat): string | null {
     // Stance for an Overpower or a Rend that is due.
     const swapBack = !exec && stance === 'berserker' && ready('battleStance');
     if (swapBack && opWindow && opIn(0) && rage >= 5) return 'battleStance';
+    if (giantOrDragonkin(c) && can('spearingStrike')) return 'spearingStrike';
     if (can('overpower')) return 'overpower';
     if (whirlwindReady && rage >= 25 && rage <= 40 && stance !== 'berserker' && ready('berserkerStance')) return 'berserkerStance';
     if (targets >= 2 && can('whirlwind')) return 'whirlwind';
-    if (can('mortalStrike')) return 'mortalStrike';
     const slam = (c.ability('slam')!.castTime as (cc: Combat) => number)(c);
-    if (slam < D.gcd && can('slam')) return 'slam';
+    if (!exec && slam < D.gcd && can('slam')) return 'slam';
+    if (can('mortalStrike')) return 'mortalStrike';
     if (swapBack && rendLeft <= D.gcd && rage >= 10) return 'battleStance';
     if (!exec && rendLeft <= D.gcd && can('rend')) return 'rend';
     const swing = c.swingLeft('main');
@@ -873,13 +905,12 @@ function suggest(c: Combat): string | null {
     if (can('spearingStrike')) return 'spearingStrike';
     if (stance !== 'battle' && !whirlwindReady && ready('battleStance')) return 'battleStance';
     // Single target only since 161a620.
-    if (windfury && !exec && targets < 2 && can('hamstring')) return 'hamstring';
     if (exec && can('execute')) return 'execute';
+    if (windfury && !exec && targets < 2 && can('hamstring')) return 'hamstring';
     if (!hsQueued && targets > 1 && rage >= 40) return 'cleave';
     if (!hsQueued && !exec && rage >= 90 && !tl.improvedSlam) return 'heroicStrike';
     if (whirlwindReady && stance !== 'berserker' && ready('berserkerStance')) return 'berserkerStance';
     if (p.inCombat && rage < 90 && ready('bloodrage')) return 'bloodrage';
-    if (p.inCombat && tl.recklessSwings && ready('recklessSwings') && c.swingLeft('main').left <= 1 && rage < 50) return 'recklessSwings';
     if (bs && bs.end - c.t <= 10 && rage >= 10 && c.cooldownLeft('mortalStrike').left >= D.gcd) return 'battleShout';
     return null;
   }
@@ -900,7 +931,7 @@ function suggest(c: Combat): string | null {
   // Spearing Strike (the Dragonkin/Giant build): a swap to Battle Stance for it against a Giant or Dragonkin, with
   // Bloodthirst and Whirlwind a global cooldown away; in Battle Stance it goes on cooldown whatever the target.
   const delayCheck = c.cooldownLeft('bloodthirst').left >= D.gcd && c.cooldownLeft('whirlwind').left >= D.gcd;
-  if (tl.spearingStrike && stance !== 'battle' && c.cooldownLeft('spearingStrike').left === 0 && rage >= 15 && !exec && delayCheck
+  if (tl.spearingStrike && stance !== 'battle' && c.cooldownLeft('spearingStrike').left === 0 && rage >= cost('spearingStrike') && !exec && delayCheck
     && giantOrDragonkin(c) && ready('battleStance')) return 'battleStance';
   if (tl.spearingStrike && stance === 'battle' && can('spearingStrike')) return 'spearingStrike';
   if (exec && can('execute')) return 'execute';
@@ -936,8 +967,8 @@ function chances(c: Combat): { title: string; rows: [string, string][] }[] {
   if (tl.unbridledWrath) procs.push(['Unbridled Wrath: +1 rage per landed white swing', `${12 * tl.unbridledWrath}%`]);
   if (tl.deepWounds) procs.push(['Deep Wounds: bleed after any crit', `${20 * tl.deepWounds}% of weapon damage over 12 s`]);
   if (tl.weaponmaster && [mh, oh].some((w) => w?.type === 'sword')) procs.push(['Weaponmaster: extra attack per sword hit', `${tl.weaponmaster}%`]);
-  if (tl.bloodthrill) procs.push(['Bloodthrill: Overpower for 5 s from main-hand swings, Heroic Strike and Cleave on your Rend target', `${D.bloodthrill.chance * tl.bloodthrill}%`]);
-  if (tl.enrage) procs.push(['Enrage when the dummy hits you', `${D.enrage.chance}%: +${2 * tl.enrage}% damage`]);
+  if (tl.bloodthrill) procs.push(['Bloodthrill: Overpower for 5 s from main-hand swings, Heroic Strike and Cleave on your Rend target', `${V(c, 'bloodthrillChance') * tl.bloodthrill}%`]);
+  if (tl.enrage) procs.push(['Enrage when the dummy hits you', `${V(c, 'enrageChance')}%: +${2 * tl.enrage}% damage; crits always +${5 * tl.enrage}%`]);
   if (tl.shieldSpecialization) procs.push(['Shield Specialization: +5 rage on a block', `${20 * tl.shieldSpecialization}%`]);
   if (tl.masterOfDefense) procs.push(['Master of Defense: +5 rage on a dodge or parry', `${Math.min(100, 50 * tl.masterOfDefense)}%`]);
   const rage: [string, string][] = [
@@ -1005,7 +1036,7 @@ function review(c: Combat): { label: string; value: string; good?: boolean }[] {
   }
   if (b.rotation === 'arms') {
     rows.push(
-      { label: 'Mortal Strike on cooldown', value: pctOf(onCooldown('mortalStrike', D.mortalStrike.cooldown)), good: onCooldown('mortalStrike', D.mortalStrike.cooldown) >= 0.85 },
+      { label: 'Mortal Strike on cooldown', value: pctOf(onCooldown('mortalStrike', V(c, 'mortalCooldown'))), good: onCooldown('mortalStrike', V(c, 'mortalCooldown')) >= 0.85 },
       { label: 'Rend uptime', value: pctOf(uptime('uptime:target:rend')), good: uptime('uptime:target:rend') >= 0.9 },
     );
   } else {
@@ -1036,20 +1067,21 @@ export const warrior: Spec = {
     { name: 'Protection: axe and shield', stats: PROT_STATS },
   ],
   builds: BUILDS.map((b) => ({ id: b.id, label: buildLabel(b), name: b.name, source: b.source, talentString: b.talentString, stats: b.stats, bar: b.bar, options: b.options, tank: b.tank, trees: summary(talentsFor(b.id)) })),
-  defaultOptions: { build: BUILDS[0].id, sunderDuty: false, giantDummy: false },
+  defaultOptions: { build: BUILDS[0].id, sunderDuty: false, giantDummy: false, shieldedDummy: false },
   options: [
     { key: 'sunderDuty', name: 'You keep 5 Sunder Armors up', kind: 'toggle' },
     { key: 'giantDummy', name: 'The dummy is a Dragonkin or a Giant (Spearing Strike deals double)', kind: 'toggle' },
+    { key: 'shieldedDummy', name: 'Dummy has an active physical absorb (Spearing Strike bonus; no shield depletion)', kind: 'toggle' },
   ],
   bar: BUILDS[0].bar,
   welcome: 'Welcome to warrior practice. Pick a Fury, Arms or Protection build from the WoW Forever sims in Settings. For Protection the dummy hits back, so blocks, Revenge and rage from damage taken work as in the game.',
   help: `You start behind the dummy. W and S move along your facing, A and D turn, Q and E strafe; all six can be rebound below. Space jumps.
     Hold the left mouse button to orbit the camera; hold the right button to steer; hold both to run forward. Scroll to zoom.
-    Rage in WoW Forever is normalized: each landed white swing gives a fixed amount from your weapon's speed (3.46 per second of speed with a one-hander, 4.5 with a two-hander, half for the off hand), doubled on a crit. Misses, dodges, parries and Heroic Strike swings give none. Abilities do not give rage.
-    Heroic Strike and Cleave replace your next main-hand swing: press once to queue it; pressing again does not cancel it in WoW Forever. Slam has a cast and restarts your swing. Changing stance keeps up to 10 rage (25 with Improved Tactical Mastery).
-    Overpower opens for 5 sec after the dummy dodges; Revenge for 5 sec after you block, dodge or parry. Execute only works below 20% health: in Settings, start the dummy at 15% and lock its health to practice it.
+    Rage in WoW Forever is normalized: each landed white swing gives a fixed amount from your weapon's speed (3.46 per second of speed with a one-hander, 4.5 with a two-hander, half for the off hand), doubled on a crit. Misses, dodges, parries and Heroic Strike swings give none. Spearing Strike generates Rage; other attacks generally spend it.
+    Heroic Strike and Cleave replace your next main-hand swing: press once to queue it; pressing again does not cancel it in WoW Forever. Slam has a cast; Improved Slam prevents swing resets and reduces the GCD. Changing stance keeps up to 10 rage (25 with Improved Tactical Mastery).
+    Bloodthrill and dodge can activate Overpower. Overpower opens for 5 sec after the dummy dodges; Revenge for 5 sec after you block, dodge or parry. Execute only works below 20% health: in Settings, start the dummy at 15% and lock its health to practice it.
     For Protection the dummy attacks you: its hits give you rage from their damage before armor, blocks and stances (Forever's measured rule: about 55 per hit, 109 on a crit, 82 on a crushing blow from the default dummy, WoWSims' raid boss; nothing when it misses or you dodge or parry), blocks open Revenge and Shield Block gives 2 sure blocks. Your health is locked by default; unlock it to practice Shield Wall and Last Stand.
-    This is a practice tool: crit, proc and rage numbers follow WoW Forever; damage is an approximation.`,
+    Arms balance snapshot: ${WARRIOR_PATCH_DATE}. Damage is simulated, not a live-log DPS prediction.`,
   look: { clothColor: 0x7a1f1f, leatherColor: 0x4a4f57, hood: false, plate: true },
   sources: [
     { label: 'wow-forever-sim (retired)', url: 'https://github.com/gunba/wow-forever-sim' },

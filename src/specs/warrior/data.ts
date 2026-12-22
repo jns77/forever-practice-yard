@@ -51,7 +51,7 @@ export const DATA = {
   heroicStrike: { cost: 15, bonus: 138, threat: 145 },  // Rank 8, the trainer's top rank: its flat threat (WoWSims 4269136)
   cleave: { cost: 20, bonus: 50, threat: 100, targets: 2 },  // rank 5's flat threat, split between the targets it lands on (WoWSims 933a712, EV-0050)
   bloodthirst: { cost: 30, cooldown: 6, apRatio: 0.45, bonus: 48, haste: 0.1, duration: 10 },
-  mortalStrike: { cost: 30, cooldown: 6, bonus: 160 },
+  mortalStrike: { cost: 30, cooldown: 6, bonus: 160, percent: 1.5, duration: 10 },
   whirlwind: { cost: 25, cooldown: 10, targets: 4, improvedCooldown: 1, improvedClosest: 0.15 },   // Improved Whirlwind, per point
   slam: { cost: 15, cooldown: 15, cast: 1.5, bonus: 87, threat: 81, improvedCooldown: 2.5 },   // Improved Slam, per point
   execute: { cost: 15, base: 600, perRage: 15, threshold: 0.2 },
@@ -68,7 +68,7 @@ export const DATA = {
   recklessness: { cooldown: 1800, duration: 15, crit: 100, damageTaken: 1.2 },
   deathWish: { cost: 10, cooldown: 180, duration: 30, damage: 1.2, damageTaken: 1.05 },
   sweepingStrikes: { cost: 30, cooldown: 30, charges: 5, duration: 20 },
-  rend: { cost: 10, tick: 21, ticks: 7, period: 3 },
+  rend: { cost: 10, tick: 21, apRatio: 0.02, ticks: 7, period: 3 },
   hamstring: { cost: 10, damage: 45 },
   pummel: { cost: 10, cooldown: 10, damage: 50 },
   shieldBash: { cost: 10, cooldown: 12, damage: 45 },
@@ -78,14 +78,15 @@ export const DATA = {
   charge: { rage: 15, cooldown: 15, minRange: 8, maxRange: 25 },
   intercept: { cost: 10, cooldown: 30, damage: 65, minRange: 8, maxRange: 25 },
   // Double damage to Giants and Dragonkin (its third effect, +1).
-  spearingStrike: { cost: 15, cooldown: 20, percent: 0.75, versus: 2 },
+  spearingStrike: { cost: 0, rage: 15, cooldown: 15, percent: 0.75, versus: 2 },
   // 25 % of base health (1689 at 60); each of the next 4 white swings adds 5 rage.
   recklessSwings: { cooldown: 15, gcd: 1, duration: 8, charges: 4, rage: 5, health: 422 },
+  ragePotion: { rage: 60, ap: 120, duration: 20, cooldown: 120 },
   stanceCooldown: 1,
   // Procs and passives.
   flurryCharges: 3,
   deepWounds: { ticks: 4, period: 3 },
-  enrage: { chance: 30, duration: 12 },
+  enrage: { chance: 30, critChance: 100, duration: 12, normalPerRank: 0.02, critPerRank: 0.05, strongProtection: 3 },
   bloodthrill: { chance: 10, window: 5 },   // per point; the Overpower window is 5 s since a server hotfix (gs Oct 21)
   weaponmasterIcd: 0.2,
   threatPerRage: 5,         // rage from non-damage sources, times the stance's threat when the rage arrives (gs Oct 21)

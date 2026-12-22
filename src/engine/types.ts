@@ -270,7 +270,9 @@ export interface Ability {
   /** Cast time in seconds (Slam). Moving interrupts it. */
   castTime?: number | ((c: Combat) => number);
   /** Restarts the main-hand swing when the cast finishes (Slam). */
-  resetsSwing?: boolean;
+  resetsSwing?: boolean | ((c: Combat) => boolean);
+  /** Optional talent-specific GCD duration (nonzero base gcd remains the queue gate). */
+  gcdDuration?: (c: Combat) => number;
   /** Mana spent on top of the main resource (a cat's Shifting Power). */
   manaCost?: (c: Combat) => number;
   /** A spell: its global cooldown shrinks with casting haste, down to 1 s. */

@@ -785,7 +785,7 @@ export class Combat {
     if (cd) this.startCooldown(a.id, cd);
     this.breakStealth();
     a.use(this, u);
-    if (a.resetsSwing && this.player.autoAttacking) {
+    if ((typeof a.resetsSwing === 'function' ? a.resetsSwing(this) : a.resetsSwing) && this.player.autoAttacking) {
       this.swingMH?.cancel();
       this.scheduleSwing('main', this.t + this.weaponSpeed('main'));
     }
@@ -1283,6 +1283,7 @@ export class Combat {
 
   /** Global cooldown of an ability: spells shrink with casting haste, never under 1 s. */
   gcdOf(a: Ability): number {
+    if (a.gcdDuration) return a.gcdDuration(this);
     if (!a.hastedGcd || a.gcd <= 0) return a.gcd;
     let mult = 1;
     for (const x of this.player.auras.values()) if (x.gcdMult) mult *= x.gcdMult;

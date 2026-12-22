@@ -72,7 +72,7 @@ const FURY_BAR = bar(['bloodthirst', 'whirlwind', 'heroicStrike', 'execute', 'ov
 const FURY_DRAGON_BAR = bar(['bloodthirst', 'whirlwind', 'heroicStrike', 'execute', 'overpower', 'recklessSwings', 'sunderArmor', 'cleave',
   'attack', 'berserkerRage', 'bloodrage', 'battleShout', 'spearingStrike', 'hamstring', 'deathWish', 'recklessness']);
 const ARMS_BAR = bar(['mortalStrike', 'overpower', 'heroicStrike', 'execute', 'rend', 'slam', 'sunderArmor', 'spearingStrike',
-  'attack', 'charge', 'bloodrage', 'battleShout', 'sweepingStrikes', 'whirlwind', 'hamstring', 'recklessness']);
+  'attack', 'charge', 'bloodrage', 'battleShout', 'sweepingStrikes', 'whirlwind', 'recklessSwings', 'recklessness']);
 const PROT_BAR = bar(['shieldSlam', 'revenge', 'sunderArmor', 'heroicStrike', 'shieldBlock', 'thunderClap', 'demoralizingShout', 'battleShout',
   'attack', 'shieldBash', 'bloodrage', 'lastStand', 'shieldWall', 'cleave', 'concussionBlow', 'charge']);
 // The Offensive build presses Reckless Swings where the others have Concussion Blow.
@@ -89,14 +89,14 @@ export const BUILDS: Build[] = [
   // Against a Giant or Dragonkin boss (Onyxia): an Enrage point goes to Spearing Strike, which deals double to both, and
   // the rotation swaps to Battle Stance for it. The dummy starts as one; on another kind it does less than Fury.
   { id: 'fury-dragonkin', name: 'Fury, Dragonkin or Giant boss', talentString: '30303213102-050530035122100231', source: WS, rotation: 'fury', stance: 'berserker', stats: FURY_STATS, bar: FURY_DRAGON_BAR, options: { giantDummy: true } },
-  { id: 'arms-2h', name: 'Arms, two-hander', talentString: '30303213132215201-55050000002-2', source: WS, rotation: 'arms', stance: 'battle', stats: ARMS_STATS, bar: ARMS_BAR },
+  { id: 'arms-2h', name: 'Arms, two-hander', talentString: '30303213132215201-05050005012-1', source: WS, rotation: 'arms', stance: 'battle', stats: ARMS_STATS, bar: ARMS_BAR },
   // WoWSims 4269136's Fury 2H: Two-Handed Weapon Specialization, Blood Craze, a Gore Drinker point and a fifth Enrage
   // point in place of Dual Wield Specialization and Furious Precision; the Fury list with a two-hander's thresholds.
   { id: 'fury-2h', name: 'Fury, two-hander', talentString: '30303213032-050500350122110231', source: WS, rotation: 'fury', stance: 'berserker', stats: FURY_2H_STATS, bar: FURY_BAR },
   // Protection comes in two groups since 4269136: Balanced, which takes less damage, and Offensive, for threat.
   { id: 'prot', name: 'Protection, balanced', talentString: '05-05050005-150531120300001351', source: WS, rotation: 'protection', stance: 'defensive', stats: PROT_STATS, bar: PROT_BAR, tank: true },
   { id: 'prot-offensive', name: 'Protection, offensive', talentString: '3-0505000501-050032120331021351', source: WS, rotation: 'protection', stance: 'defensive', stats: PROT_OFFENSIVE_STATS, bar: PROT_OFFENSIVE_BAR, tank: true },
-  { id: 'prot-deep', name: 'Protection, deeper', talentString: '31-0501-255333120230021351', source: COMMUNITY, rotation: 'protection', stance: 'defensive', stats: GS_PROT_STATS, bar: PROT_BAR, tank: true },
+  { id: 'prot-deep', name: 'Protection, deeper', talentString: '31-0501-253533120230021351', source: COMMUNITY, rotation: 'protection', stance: 'defensive', stats: GS_PROT_STATS, bar: PROT_BAR, tank: true },
 ];
 
 export const buildLabel = (b: Build) => `${b.name} ${talentSplit(b.talentString)} (${b.source})`;
