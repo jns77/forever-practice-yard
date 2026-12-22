@@ -1,5 +1,5 @@
 import { Combat } from '../src/engine/combat';
-import type { Hit, Unit } from '../src/engine/types';
+import type { Unit } from '../src/engine/types';
 import { warrior } from '../src/specs/warrior';
 import { ARMS_STATS } from '../src/specs/warrior/data';
 import { balanceOption } from '../src/specs/warrior/balance';
