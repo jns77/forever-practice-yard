@@ -880,8 +880,6 @@ function suggest(c: Combat): string | null {
   const sunderDue = !!c.options.sunderDuty && (!sunder || (sunder.stacks ?? 0) < 5 || sunder.end - c.t < 8);
 
   if (b.rotation === 'arms') {
-    if (p.inCombat && tl.recklessSwings && ready('recklessSwings') && rage < 80) return 'recklessSwings';
-    if (p.inCombat && rage < 70 && ready('bloodrage')) return 'bloodrage';
     // WoWSims Forever's Arms list: Battle Stance throughout, and Berserker Stance only for Whirlwind on two or more targets.
     if (sunderDue && can('sunderArmor')) return 'sunderArmor';
     if (p.inCombat && tl.deathWish && can('deathWish')) return 'deathWish';
@@ -893,6 +891,9 @@ function suggest(c: Combat): string | null {
     if (swapBack && opWindow && opIn(0) && rage >= 5) return 'battleStance';
     if (giantOrDragonkin(c) && can('spearingStrike')) return 'spearingStrike';
     if (can('overpower')) return 'overpower';
+    // Spend an expiring Overpower window before replenishing Rage.
+    if (p.inCombat && tl.recklessSwings && ready('recklessSwings') && rage < 80) return 'recklessSwings';
+    if (p.inCombat && rage < 70 && ready('bloodrage')) return 'bloodrage';
     if (whirlwindReady && rage >= 25 && rage <= 40 && stance !== 'berserker' && ready('berserkerStance')) return 'berserkerStance';
     if (targets >= 2 && can('whirlwind')) return 'whirlwind';
     const slam = (c.ability('slam')!.castTime as (cc: Combat) => number)(c);
