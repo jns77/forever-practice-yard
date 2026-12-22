@@ -1,5 +1,9 @@
 # Forever Rotations
 
+> **Arms Warrior practice fork — December 2026.** The updated fork uses the December 15/16 live tuning checked December 22, adds an estimated Warrior damage/DPS meter and adjustable balance values, and retains the upstream practice environment. See [Arms mechanics and test notes](research/arms_live_2026-12-22.md) for confirmed and provisional values. The other class descriptions below document the original upstream implementation.
+>
+> Fork deployment: [GitHub Pages](https://jns77.github.io/forever-practice-yard/) (after successful CI). Original project and attribution remain below.
+
 Rotation practice in the browser for **World of Warcraft: Forever**. You stand next to a
 training dummy and play your class with real keybinds: energy, combo points, the global
 cooldown, positional requirements, procs and auras follow the game rules, and a rotation panel
